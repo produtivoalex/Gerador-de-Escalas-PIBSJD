@@ -61,6 +61,7 @@ export interface ChurchEvent {
   leader: string;
   preacher: string;
   notes?: string;
+  cardColorId?: string; // ID da cor personalizada do card do culto
 }
 
 export interface ChatMessage {

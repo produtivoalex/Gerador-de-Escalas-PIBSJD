@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Download, Sparkles, Cloud, CloudOff, RotateCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Sparkles, Cloud, CloudOff, RotateCw, Palette, Check, X } from 'lucide-react';
 import CalendarGrid from './components/CalendarGrid';
 import EventEditor from './components/EventEditor';
 import type { AppData, ChurchEvent } from './types';
 import { defaultData, loadData, saveData, restoreSeptemberSchedule } from './services/storage';
 import { generateMonthSchedule, getNextMonthStr, findLatestScheduledMonth } from './services/scaleEngine';
+import { CARD_COLOR_PRESETS } from './data/cardColors';
 
 const SHEET_WIDTH = 1122;
 const SHEET_HEIGHT = 793;
@@ -52,6 +53,18 @@ const App: React.FC = () => {
   const [editorState, setEditorState] = useState<{ isOpen: boolean; date: string; event?: ChurchEvent }>({
     isOpen: false,
     date: ''
+  });
+
+  // Estado para o menu contextual de cores do card
+  const [colorMenuState, setColorMenuState] = useState<{
+    isOpen: boolean;
+    event?: ChurchEvent;
+    x: number;
+    y: number;
+  }>({
+    isOpen: false,
+    x: 0,
+    y: 0
   });
 
   // Cálculo de auto-fit perfeito da folha para caber na tela sem cortes
@@ -107,7 +120,7 @@ const App: React.FC = () => {
     };
   }, []);
 
-  // Sincronização automática com Cloudflare KV sempre que online
+  // Sincronização automática com Cloudflare KV sempre que online (unificada para Web, .exe e APK)
   useEffect(() => {
     if (!isOnline) return;
 
@@ -116,7 +129,11 @@ const App: React.FC = () => {
       if (stopped) return;
       setIsSyncing(true);
       try {
-        const getRes = await fetch('/api/state', { method: 'GET', signal: AbortSignal.timeout(6000) });
+        const stateApiUrl = (typeof window !== 'undefined' && window.location.origin.includes('pages.dev'))
+          ? '/api/state'
+          : 'https://gerador-de-escalas-pibsjd.pages.dev/api/state';
+
+        const getRes = await fetch(stateApiUrl, { method: 'GET', signal: AbortSignal.timeout(6000) });
         if (getRes.ok) {
           const remote = await getRes.json();
           if (remote?.data && remote.version > cloudVersion) {
@@ -128,7 +145,7 @@ const App: React.FC = () => {
           }
         }
 
-        const putRes = await fetch('/api/state', {
+        const putRes = await fetch(stateApiUrl, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ version: cloudVersion, data: appData }),
@@ -422,6 +439,14 @@ const App: React.FC = () => {
                 config={uiConfig}
                 onDateClick={dateStr => setEditorState({ isOpen: true, date: dateStr })}
                 onEventClick={ev => setEditorState({ isOpen: true, date: ev.date, event: ev })}
+                onEventContextMenu={(ev, x, y) => {
+                  setColorMenuState({
+                    isOpen: true,
+                    event: ev,
+                    x: Math.min(x, window.innerWidth - 220),
+                    y: Math.min(y, window.innerHeight - 300)
+                  });
+                }}
               />
             </div>
 
@@ -432,6 +457,75 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {/* Menu Contextual Flutuante de Cores do Card (Clique direito no .exe / Long-press no APK/PWA) */}
+      {colorMenuState.isOpen && colorMenuState.event && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/20"
+          onClick={() => setColorMenuState(prev => ({ ...prev, isOpen: false }))}
+        >
+          <div
+            className="absolute bg-white rounded-xl shadow-2xl border border-gray-200 p-3 w-56 flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-100"
+            style={{
+              left: `${Math.max(10, colorMenuState.x)}px`,
+              top: `${Math.max(10, colorMenuState.y)}px`
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b pb-1.5 text-gray-700">
+              <span className="text-xs font-bold flex items-center gap-1.5">
+                <Palette size={14} className="text-rose-600" />
+                Cor do Card
+              </span>
+              <button
+                onClick={() => setColorMenuState(prev => ({ ...prev, isOpen: false }))}
+                className="text-gray-400 hover:text-gray-600 text-sm font-bold"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1 max-h-60 overflow-y-auto">
+              {CARD_COLOR_PRESETS.map(preset => {
+                const isSelected = (colorMenuState.event?.cardColorId || 'default') === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    onClick={() => {
+                      const targetId = colorMenuState.event?.id;
+                      if (targetId) {
+                        setEvents(prev =>
+                          prev.map(ev =>
+                            ev.id === targetId ? { ...ev, cardColorId: preset.id } : ev
+                          )
+                        );
+                      }
+                      setColorMenuState(prev => ({ ...prev, isOpen: false }));
+                    }}
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors ${
+                      isSelected
+                        ? 'bg-rose-50 text-rose-700 font-bold'
+                        : 'hover:bg-gray-100 text-gray-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-4 h-4 rounded-full border border-gray-300 shadow-inner shrink-0"
+                        style={{
+                          backgroundColor: preset.id === 'default' ? '#e2e8f0' : preset.bgColor,
+                          borderColor: preset.id === 'default' ? '#cbd5e1' : preset.titleColor
+                        }}
+                      />
+                      <span>{preset.name}</span>
+                    </div>
+                    {isSelected && <Check size={14} className="text-rose-600 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -16,7 +16,8 @@ export const validEvents = (value: unknown): value is ChurchEvent[] =>
   Array.isArray(value) && value.length <= 10000 && value.every(e => object(e) &&
     text(e.id) && e.id.length > 0 && validDate(e.date) && Object.values(ServiceType).includes(e.type) &&
     text(e.leader) && text(e.preacher) && (e.notes === undefined || text(e.notes)) &&
-    (e.customTitle === undefined || text(e.customTitle))) && new Set(value.map(e => e.id)).size === value.length;
+    (e.customTitle === undefined || text(e.customTitle)) &&
+    (e.cardColorId === undefined || text(e.cardColorId))) && new Set(value.map(e => e.id)).size === value.length;
 
 export function validConfig(value: unknown, partial = false): value is UIConfig {
   if (!object(value)) return false;

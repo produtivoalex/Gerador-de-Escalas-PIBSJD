@@ -4,7 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.pibsjd.cultogen',
   appName: 'CultoGen',
   webDir: 'dist',
-  bundledWebRuntime: false,
   server: {
     androidScheme: 'https'
   }

@@ -1,7 +1,8 @@
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { ChurchEvent, ServiceType, UIConfig } from '../types';
 import AutoBreakPersonName from './AutoBreakPersonName';
+import { CARD_COLOR_PRESETS } from '../data/cardColors';
 
 interface CalendarGridProps {
   currentDate: Date;
@@ -9,6 +10,7 @@ interface CalendarGridProps {
   config: UIConfig;
   onDateClick: (dateStr: string) => void;
   onEventClick: (event: ChurchEvent) => void;
+  onEventContextMenu?: (event: ChurchEvent, clientX: number, clientY: number) => void;
 }
 
 const CalendarGrid: React.FC<CalendarGridProps> = ({ 
@@ -17,7 +19,10 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   config,
   onDateClick, 
   onEventClick,
+  onEventContextMenu,
 }) => {
+  const longPressTimerRef = useRef<any>(null);
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
@@ -50,6 +55,18 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   };
 
   const getEventColors = (event: ChurchEvent) => {
+    // Se o culto tiver uma cor especial selecionada pelo usuário
+    if (event.cardColorId && event.cardColorId !== 'default') {
+      const customPreset = CARD_COLOR_PRESETS.find(p => p.id === event.cardColorId);
+      if (customPreset && customPreset.bgColor) {
+        return {
+          backgroundColor: customPreset.bgColor,
+          titleColor: customPreset.titleColor,
+          textColor: customPreset.textColor
+        };
+      }
+    }
+
     switch (event.type) {
       case ServiceType.ADORACAO: 
         return { 
@@ -120,6 +137,36 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                             <button type="button"
                               key={event.id} 
                               onClick={(e) => { e.stopPropagation(); onEventClick(event); }} 
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (onEventContextMenu) {
+                                  onEventContextMenu(event, e.clientX, e.clientY);
+                                }
+                              }}
+                              onTouchStart={(e) => {
+                                const touch = e.touches[0];
+                                touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+                                if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                longPressTimerRef.current = setTimeout(() => {
+                                  if (onEventContextMenu && touchStartPosRef.current) {
+                                    onEventContextMenu(event, touchStartPosRef.current.x, touchStartPosRef.current.y);
+                                  }
+                                }, 500); // 500ms para long-press no celular
+                              }}
+                              onTouchMove={(e) => {
+                                const touch = e.touches[0];
+                                if (touchStartPosRef.current) {
+                                  const dx = Math.abs(touch.clientX - touchStartPosRef.current.x);
+                                  const dy = Math.abs(touch.clientY - touchStartPosRef.current.y);
+                                  if (dx > 10 || dy > 10) {
+                                    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                  }
+                                }
+                              }}
+                              onTouchEnd={() => {
+                                if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                              }}
                               aria-label={`Editar ${event.customTitle || event.type} em ${day}/${month + 1}/${year}, dirigente ${event.leader || 'não definido'}`}
                               className="relative flex flex-col group border w-full transition-all text-left"
                               style={{ 
