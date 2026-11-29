@@ -101,7 +101,7 @@ export async function handleAIRequest(request: Request, env: ServerEnv, fetcher:
   if (!env.GROQ_API_KEY || env.GROQ_API_KEY === 'sua_chave_aqui') {
     return json({ error: 'A IA ainda não foi configurada no servidor. A edição manual continua disponível.' }, 503);
   }
-  const model = env.GROQ_MODEL || 'openai/gpt-oss-120b';
+  const model = env.GROQ_MODEL || 'llama-3.3-70b-versatile';
   if (!/^[a-zA-Z0-9._/-]+$/.test(model)) return json({ error: 'Modelo de IA inválido na configuração do servidor.' }, 503);
   try {
     const response = await fetcher('https://api.groq.com/openai/v1/chat/completions', {
@@ -109,7 +109,6 @@ export async function handleAIRequest(request: Request, env: ServerEnv, fetcher:
       body: JSON.stringify(buildGroqRequest(input, model)), signal: AbortSignal.timeout(45000)
     });
     if (!response.ok) {
-      // Do not expose upstream details or credentials in responses or logs.
       if (response.status === 429) return json({ error: 'Limite de uso da IA atingido. Tente novamente mais tarde.' }, 429);
       return json({ error: 'Não foi possível consultar a IA. Verifique a chave e o modelo no servidor.' }, 502);
     }

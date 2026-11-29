@@ -66,7 +66,7 @@ const responseSchema = {
 };
 
 
-export function buildGroqRequest(input: AIRequest, model = 'openai/gpt-oss-120b') {
+export function buildGroqRequest(input: AIRequest, model = 'llama-3.3-70b-versatile') {
   const { allEvents, availablePeople, currentConfig, command, attachment } = input;
   const currentMonthStr = input.currentMonth;
   const pastEvents = allEvents
@@ -74,6 +74,19 @@ export function buildGroqRequest(input: AIRequest, model = 'openai/gpt-oss-120b'
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-35);
   const currentMonthEvents = allEvents.filter(e => e.date.startsWith(`${currentMonthStr}-`));
+
+  // Calcula todos os dias de culto oficiais do mês (Domingos, Quartas e Sextas)
+  const [yearNum, monthNum] = currentMonthStr.split('-').map(Number);
+  const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
+  const requiredServiceDays: { date: string; dayOfWeek: string; defaultType: string }[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(yearNum, monthNum - 1, d);
+    const dow = dt.getDay();
+    const dateStr = `${currentMonthStr}-${String(d).padStart(2, '0')}`;
+    if (dow === 0) requiredServiceDays.push({ date: dateStr, dayOfWeek: 'Domingo', defaultType: 'Culto de Adoração' });
+    else if (dow === 3) requiredServiceDays.push({ date: dateStr, dayOfWeek: 'Quarta-feira', defaultType: 'Culto Central' });
+    else if (dow === 5) requiredServiceDays.push({ date: dateStr, dayOfWeek: 'Sexta-feira', defaultType: 'Culto Domiciliar / Pequenos Grupos' });
+  }
 
   const systemInstruction = `
     Você é o Assistente Especialista da Igreja Batista em São José do Divino - PI.
@@ -111,14 +124,19 @@ export function buildGroqRequest(input: AIRequest, model = 'openai/gpt-oss-120b'
        - Os textos de Título ("DIREÇÃO DOS CULTOS"), Subtítulo ("I IGREJA BATISTA EM SÃO JOSÉ DO DIVINO - PI"), Versículo e Rodapé são fixos da igreja.
        - Se o usuário pedir alterações visuais ou temas, modifique apenas 'updatedConfig'.
 
+    8. OBRIGATORIEDADE DE COMPLETUDE DO MÊS INTEIRO:
+       - Ao gerar uma escala para o mês ${currentMonthStr}, você DEVE OBRIGATORIAMENTE incluir no array "updatedEvents" TODOS os dias de culto do mês listados abaixo, do dia 01 até o final do mês.
+       - NUNCA retorne apenas os primeiros dias. Todos estes ${requiredServiceDays.length} cultos do mês DEVEM estar presentes na sua resposta:
+       ${JSON.stringify(requiredServiceDays)}
+
     Contexto Atual:
     Mês da escala: ${currentMonthStr}
-    Eventos existentes no mês atual (preserve IDs ao editar; não duplique datas e tipos): ${JSON.stringify(currentMonthEvents)}
+    Eventos já existentes no mês atual (preserve seus IDs caso já existam): ${JSON.stringify(currentMonthEvents)}
     Pessoas disponíveis: ${JSON.stringify(availablePeople)}
     Design atual: ${JSON.stringify(currentConfig)}
 
     FORMATO DE RESPOSTA OBRIGATÓRIO:
-    Responda em Português e retorne APENAS um objeto JSON válido (sem tags markdown ou textos fora do JSON) com a seguinte estrutura:
+    Responda em Português e retorne APENAS um objeto JSON válido (sem markdown \`\`\`json ou texto solto) com a seguinte estrutura:
     {
       "message": "Uma resposta amigável e clara em português explicando a escala ou alterações feitas.",
       "suggestedMonth": "${currentMonthStr}",
