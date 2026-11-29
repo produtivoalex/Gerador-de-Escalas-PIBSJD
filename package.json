@@ -30,7 +30,9 @@
       "target": [
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
@@ -39,6 +41,7 @@
     }
   },
   "dependencies": {
+    "@capacitor/core": "^8.6.3",
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.559.0",
@@ -48,6 +51,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.14.0",
     "@types/nodemailer": "^8.0.1",

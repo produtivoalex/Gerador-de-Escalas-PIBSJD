@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CultoGen</string>
+    <string name="title_activity_main">CultoGen</string>
+    <string name="package_name">com.pibsjd.cultogen</string>
+    <string name="custom_url_scheme">com.pibsjd.cultogen</string>
+</resources>
