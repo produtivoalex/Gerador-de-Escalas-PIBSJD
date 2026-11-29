@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Download, Sparkles, Cloud, CloudOff } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ChevronLeft, ChevronRight, Download, Sparkles, Cloud, CloudOff, RotateCw } from 'lucide-react';
 import CalendarGrid from './components/CalendarGrid';
 import EventEditor from './components/EventEditor';
 import type { AppData, ChurchEvent } from './types';
-import { HARD_DEFAULT_CONFIG } from './data/defaults';
-import { defaultData, loadData, saveData, parseBackup, serializeBackup, restoreSeptemberSchedule } from './services/storage';
+import { defaultData, loadData, saveData, restoreSeptemberSchedule } from './services/storage';
 import { generateMonthSchedule, getNextMonthStr, findLatestScheduledMonth } from './services/scaleEngine';
 
-const CLOUD_STATE_KEY = 'app_state_v1';
+const SHEET_WIDTH = 1122;
+const SHEET_HEIGHT = 793;
 
 const App: React.FC = () => {
   const [initial] = useState(() => {
@@ -24,6 +24,16 @@ const App: React.FC = () => {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [cloudVersion, setCloudVersion] = useState<number>(0);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(() => window.innerHeight > window.innerWidth);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [baseScale, setBaseScale] = useState(0.7);
+  const [zoomMultiplier, setZoomMultiplier] = useState(1);
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const isMouseDownRef = useRef(false);
+  const dragStart = useRef({ x: 0, y: 0 });
+  const touchStartDist = useRef<number | null>(null);
 
   const { events, people, config: uiConfig } = appData;
   const currentDate = new Date(appData.lastDate);
@@ -39,16 +49,42 @@ const App: React.FC = () => {
   const setPeople = (value: string[]) => update('people', value);
   const setCurrentDate = (date: Date) => update('lastDate', date.toISOString());
 
-  const [zoomLevel] = useState(0.7);
-  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const isMouseDownRef = useRef(false);
-  const dragStart = useRef({ x: 0, y: 0 });
-
   const [editorState, setEditorState] = useState<{ isOpen: boolean; date: string; event?: ChurchEvent }>({
     isOpen: false,
     date: ''
   });
+
+  // Cálculo de auto-fit perfeito da folha para caber na tela sem cortes
+  const updateFitScale = useCallback(() => {
+    if (!containerRef.current) return;
+    const { clientWidth, clientHeight } = containerRef.current;
+    if (clientWidth === 0 || clientHeight === 0) return;
+
+    setIsPortrait(clientHeight > clientWidth);
+
+    // Margem de respiro confortável
+    const availableW = clientWidth - 24;
+    const availableH = clientHeight - 20;
+
+    const scaleW = availableW / SHEET_WIDTH;
+    const scaleH = availableH / SHEET_HEIGHT;
+
+    // Escala ideal para preencher sem cortar nem passar da tela
+    const fit = Math.min(scaleW, scaleH);
+    setBaseScale(Math.max(0.25, Math.min(fit, 1.2)));
+    setPanOffset({ x: 0, y: 0 });
+    setZoomMultiplier(1);
+  }, []);
+
+  useEffect(() => {
+    updateFitScale();
+    window.addEventListener('resize', updateFitScale);
+    window.addEventListener('orientationchange', updateFitScale);
+    return () => {
+      window.removeEventListener('resize', updateFitScale);
+      window.removeEventListener('orientationchange', updateFitScale);
+    };
+  }, [updateFitScale]);
 
   // Salvar no localStorage sempre que appData mudar
   useEffect(() => {
@@ -80,12 +116,10 @@ const App: React.FC = () => {
       if (stopped) return;
       setIsSyncing(true);
       try {
-        // Tenta buscar o estado remoto primeiro
         const getRes = await fetch('/api/state', { method: 'GET', signal: AbortSignal.timeout(6000) });
         if (getRes.ok) {
           const remote = await getRes.json();
           if (remote?.data && remote.version > cloudVersion) {
-            // Versão da nuvem mais recente
             const merged = restoreSeptemberSchedule(remote.data);
             setAppData(merged);
             setCloudVersion(remote.version);
@@ -94,7 +128,6 @@ const App: React.FC = () => {
           }
         }
 
-        // Envia o estado local atualizado
         const putRes = await fetch('/api/state', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -106,7 +139,7 @@ const App: React.FC = () => {
           if (updated?.version) setCloudVersion(updated.version);
         }
       } catch {
-        // Modo offline transparente: não interrompe a usabilidade
+        // Silencioso em caso de instabilidade
       } finally {
         if (!stopped) setIsSyncing(false);
       }
@@ -117,25 +150,20 @@ const App: React.FC = () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [appData, isOnline]);
+  }, [appData, isOnline, cloudVersion]);
 
   // AÇÃO PRINCIPAL: Gerar escala do próximo mês
   const handleGenerateNextMonth = () => {
-    // Localiza o último mês que já tem escalas ou usa o mês atual exibido
     const latestMonth = findLatestScheduledMonth(events, currentDate);
     const nextMonthStr = getNextMonthStr(latestMonth);
-
-    // Gera os cultos completos do próximo mês com base nas regras canônicas da igreja
     const newMonthEvents = generateMonthSchedule(nextMonthStr, events, people);
 
-    // Adiciona os novos eventos sem duplicar
     setEvents(prev => {
       const existingIds = new Set(newMonthEvents.map(e => e.id));
       const filtered = prev.filter(e => !existingIds.has(e.id) && !e.date.startsWith(`${nextMonthStr}-`));
       return [...filtered, ...newMonthEvents];
     });
 
-    // Move a navegação visual para o novo mês gerado
     const [y, m] = nextMonthStr.split('-').map(Number);
     setCurrentDate(new Date(y, m - 1, 1));
 
@@ -157,6 +185,7 @@ const App: React.FC = () => {
     }
   };
 
+  // Manipuladores de mouse para Desktop
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -180,8 +209,52 @@ const App: React.FC = () => {
     setIsDragging(false);
   };
 
+  // Manipuladores Touch para Celulares e Tablets (Arraste e Pinch-to-zoom suave)
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button, input, select, textarea, [role="button"]')) return;
+
+    if (e.touches.length === 1) {
+      isMouseDownRef.current = true;
+      dragStart.current = { x: e.touches[0].clientX - panOffset.x, y: e.touches[0].clientY - panOffset.y };
+    } else if (e.touches.length === 2) {
+      // Início do pinch-to-zoom
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      touchStartDist.current = dist;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 1 && isMouseDownRef.current) {
+      if (!isDragging) setIsDragging(true);
+      setPanOffset({
+        x: e.touches[0].clientX - dragStart.current.x,
+        y: e.touches[0].clientY - dragStart.current.y
+      });
+    } else if (e.touches.length === 2 && touchStartDist.current !== null) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const factor = dist / touchStartDist.current;
+      setZoomMultiplier(prev => Math.max(0.8, Math.min(prev * factor, 3.0)));
+      touchStartDist.current = dist;
+    }
+  };
+
+  const handleTouchEnd = () => {
+    isMouseDownRef.current = false;
+    setIsDragging(false);
+    touchStartDist.current = null;
+  };
+
+  const effectiveScale = baseScale * zoomMultiplier;
+
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-[#2b2b2b]">
+    <div className="flex flex-col h-full w-full overflow-hidden bg-[#242424] select-none touch-none">
       {/* Editor Modal de Culto */}
       <EventEditor
         isOpen={editorState.isOpen}
@@ -204,93 +277,105 @@ const App: React.FC = () => {
         onDelete={id => setEvents(prev => prev.filter(e => e.id !== id))}
       />
 
-      {/* Cabeçalho Minimalista e Direto ao Ponto */}
-      <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4 shrink-0 z-50 shadow-sm print:hidden">
-        {/* Lado Esquerdo: Logo e Navegação de Mês */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="material-icons-round text-rose-600 text-2xl">church</span>
-            <h1 className="font-bold text-gray-800 text-sm hidden sm:block tracking-tight">Gerador de Escalas</h1>
+      {/* Cabeçalho Compacto e Adaptável */}
+      <header className="h-12 md:h-14 bg-white border-b border-gray-200 flex items-center justify-between px-2 md:px-4 shrink-0 z-50 shadow-sm print:hidden">
+        {/* Lado Esquerdo: Identificação e Navegação de Mês */}
+        <div className="flex items-center gap-1.5 md:gap-3">
+          <div className="flex items-center gap-1.5">
+            <span className="material-icons-round text-rose-600 text-xl md:text-2xl">church</span>
+            <h1 className="font-bold text-gray-800 text-xs md:text-sm hidden sm:block tracking-tight">CultoGen</h1>
           </div>
 
           <div className="flex items-center bg-gray-100 rounded-lg p-0.5 border border-gray-200">
             <button
               aria-label="Mês anterior"
               onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}
-              className="p-1 hover:bg-white rounded transition-colors text-gray-700"
+              className="p-1 hover:bg-white rounded transition-colors text-gray-700 active:scale-90"
             >
-              <ChevronLeft size={18} />
+              <ChevronLeft size={16} />
             </button>
-            <span className="px-3 min-w-[130px] text-center font-bold text-xs uppercase text-gray-800 select-none">
-              {currentDate.toLocaleString('pt-BR', { month: 'long', year: 'numeric' })}
+            <span className="px-2 md:px-3 min-w-[105px] md:min-w-[130px] text-center font-bold text-[11px] md:text-xs uppercase text-gray-800 select-none truncate">
+              {currentDate.toLocaleString('pt-BR', { month: 'short', year: 'numeric' })}
             </span>
             <button
               aria-label="Próximo mês"
               onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}
-              className="p-1 hover:bg-white rounded transition-colors text-gray-700"
+              className="p-1 hover:bg-white rounded transition-colors text-gray-700 active:scale-90"
             >
-              <ChevronRight size={18} />
+              <ChevronRight size={16} />
             </button>
           </div>
         </div>
 
         {/* Lado Direito: Status Nuvem, Botão Gerar Escala e Download Discreto */}
-        <div className="flex items-center gap-2">
-          {/* Indicador de Conexão / Nuvem */}
-          <div className="flex items-center gap-1 text-[11px] font-medium text-gray-500 mr-1" title={isOnline ? (isSyncing ? 'Sincronizando...' : 'Sincronizado na nuvem') : 'Offline (salvo no dispositivo)'}>
+        <div className="flex items-center gap-1.5 md:gap-2">
+          {/* Indicador de Conexão */}
+          <div className="flex items-center gap-1 text-[10px] md:text-[11px] font-medium text-gray-500 mr-0.5" title={isOnline ? (isSyncing ? 'Sincronizando...' : 'Salvo na nuvem') : 'Offline'}>
             {isOnline ? (
               <Cloud size={14} className={isSyncing ? 'text-amber-500 animate-pulse' : 'text-emerald-600'} />
             ) : (
               <CloudOff size={14} className="text-gray-400" />
             )}
-            <span className="hidden md:inline">{isOnline ? (isSyncing ? 'Sincronizando' : 'Salvo') : 'Offline'}</span>
           </div>
 
-          {/* ÚNICO BOTÃO PRINCIPAL: GERAR ESCALA */}
+          {/* BOTÃO PRINCIPAL: GERAR ESCALA */}
           <button
             onClick={handleGenerateNextMonth}
-            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg flex items-center gap-2 text-xs font-bold uppercase transition-all shadow-sm active:scale-95"
+            className="px-2.5 md:px-4 py-1.5 md:py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-lg flex items-center gap-1.5 text-[11px] md:text-xs font-bold uppercase transition-all shadow-sm"
           >
-            <Sparkles size={14} /> Gerar Escala
+            <Sparkles size={13} />
+            <span className="inline">Gerar Escala</span>
           </button>
 
-          {/* Botão pequeno e discreto com ícone de download */}
+          {/* Botão pequeno de download */}
           <button
             onClick={handleExport}
             disabled={isDownloading}
-            aria-label="Baixar imagem da escala"
+            aria-label="Baixar imagem"
             title="Baixar imagem da escala"
-            className="p-2 text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center"
+            className="p-1.5 md:p-2 text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center active:scale-90"
           >
-            <Download size={16} />
+            <Download size={15} />
           </button>
         </div>
       </header>
 
+      {/* Aviso amigável em caso de tela em modo retrato no celular */}
+      {isPortrait && (
+        <div className="bg-amber-500 text-white text-[11px] font-semibold px-2 py-1 flex items-center justify-center gap-1.5 z-40 shrink-0 shadow-sm animate-pulse">
+          <RotateCw size={13} />
+          <span>Gire o celular na horizontal para a melhor visualização da folha</span>
+        </div>
+      )}
+
       {/* Aviso temporário */}
       {notice && (
-        <div role="status" className="px-4 py-1.5 bg-emerald-50 text-emerald-800 text-xs flex justify-between items-center border-b border-emerald-100">
+        <div role="status" className="px-3 py-1 bg-emerald-600 text-white text-xs flex justify-between items-center z-40 shrink-0">
           <span>{notice}</span>
           <button onClick={() => setNotice('')} aria-label="Fechar aviso" className="font-bold text-sm ml-2">×</button>
         </div>
       )}
 
-      {/* Área Central: Visualização da Folha da Escala */}
+      {/* Área Central: Visualização Responsiva da Folha */}
       <main
+        ref={containerRef}
         aria-label="Escala mensal"
-        className={`flex-1 relative overflow-hidden flex items-center justify-center select-none ${
+        className={`flex-1 relative overflow-hidden flex items-center justify-center ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
       >
         <div
           style={{
-            transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomLevel})`,
+            transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${effectiveScale})`,
             transformOrigin: 'center center',
-            transition: isDragging ? 'none' : 'transform 0.1s ease-out'
+            transition: isDragging ? 'none' : 'transform 0.15s ease-out'
           }}
           className="flex items-center justify-center pointer-events-auto"
         >
@@ -298,12 +383,12 @@ const App: React.FC = () => {
             id="printable-content"
             className="bg-white shadow-2xl relative rounded-sm flex flex-col justify-between"
             style={{
-              width: '1122px',
-              height: '793px',
-              minWidth: '1122px',
-              minHeight: '793px',
-              maxWidth: '1122px',
-              maxHeight: '793px',
+              width: `${SHEET_WIDTH}px`,
+              height: `${SHEET_HEIGHT}px`,
+              minWidth: `${SHEET_WIDTH}px`,
+              minHeight: `${SHEET_HEIGHT}px`,
+              maxWidth: `${SHEET_WIDTH}px`,
+              maxHeight: `${SHEET_HEIGHT}px`,
               padding: '30px'
             }}
           >
