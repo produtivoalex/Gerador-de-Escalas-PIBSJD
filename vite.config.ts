@@ -6,6 +6,7 @@ import { aiApiPlugin } from './server/vitePlugin';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'GROQ_');
   return {
+    base: './',
     server: { port: 3000, host: '127.0.0.1' },
     plugins: [react(), aiApiPlugin({
       GROQ_API_KEY: process.env.GROQ_API_KEY || env.GROQ_API_KEY,

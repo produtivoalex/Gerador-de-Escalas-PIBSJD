@@ -36,3 +36,6 @@ infra/
 *.njsproj
 *.sln
 *.sw?
+
+# Desktop Releases
+release/

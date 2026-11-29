@@ -1,17 +1,42 @@
 {
-  "name": "cultogen-ai",
-  "private": true,
-  "version": "0.0.0",
+  "name": "cultogen",
+  "productName": "CultoGen",
+  "description": "Gerador Inteligente de Escalas de Culto",
+  "version": "1.0.0",
+  "main": "electron-main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/build-server.mjs",
+    "build": "vite build",
+    "dist": "vite build && electron-builder --win portable nsis",
+    "dist:portable": "vite build && electron-builder --win portable",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "check:build": "node scripts/check-build.mjs",
-    "test": "node --import tsx --test tests/*.test.ts",
-    "test:e2e": "npm run build && playwright test",
-    "start": "node dist-server/server.mjs"
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "build": {
+    "appId": "com.pibsjd.cultogen",
+    "productName": "CultoGen",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron-main.cjs",
+      "build/icon.ico"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "CultoGen-${version}.exe"
+    }
   },
   "dependencies": {
     "html-to-image": "^1.11.13",
@@ -28,14 +53,13 @@
     "@types/nodemailer": "^8.0.1",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.5.6",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "postcss": "^8.5.28",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.23.13",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
-  },
-  "engines": {
-    "node": ">=24.0.0"
   }
 }
