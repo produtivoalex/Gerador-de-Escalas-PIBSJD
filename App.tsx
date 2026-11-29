@@ -302,21 +302,20 @@ const App: React.FC = () => {
         onDelete={id => setEvents(prev => prev.filter(e => e.id !== id))}
       />
 
-      {/* BOTÕES FLUTUANTES DISCRETOS NO CANTO SUPERIOR DIREITO */}
-      <div className="absolute top-3 right-3 z-50 flex items-center gap-2 print:hidden">
-        {/* Indicador sutil de sincronização */}
-        <div
-          className="p-1.5 rounded-full bg-black/40 backdrop-blur-md text-white/70"
-          title={isOnline ? (isSyncing ? 'Sincronizando...' : 'Salvo na nuvem') : 'Offline (salvo no aparelho)'}
-        >
-          {isOnline ? (
-            <Cloud size={13} className={isSyncing ? 'text-amber-400 animate-pulse' : 'text-emerald-400'} />
-          ) : (
-            <CloudOff size={13} className="text-gray-400" />
-          )}
-        </div>
+      {/* Ícone de Sincronização: CANTO SUPERIOR CENTRALIZADO */}
+      <div
+        className="absolute top-2.5 left-1/2 -translate-x-1/2 z-50 p-1.5 rounded-full bg-black/40 backdrop-blur-md text-white/70 shadow-md print:hidden"
+        title={isOnline ? (isSyncing ? 'Sincronizando...' : 'Salvo na nuvem') : 'Offline (salvo no aparelho)'}
+      >
+        {isOnline ? (
+          <Cloud size={14} className={isSyncing ? 'text-amber-400 animate-pulse' : 'text-emerald-400'} />
+        ) : (
+          <CloudOff size={14} className="text-gray-400" />
+        )}
+      </div>
 
-        {/* Botão Discreto "+": Gerar Escala do Próximo Mês */}
+      {/* Botão "+": CANTO SUPERIOR DIREITO (Gerar Escala) */}
+      <div className="absolute top-2.5 right-3 z-50 print:hidden">
         <button
           onClick={handleGenerateNextMonth}
           aria-label="Gerar escala do próximo mês"
@@ -325,16 +324,18 @@ const App: React.FC = () => {
         >
           <Plus size={18} strokeWidth={2.5} />
         </button>
+      </div>
 
-        {/* Botão Discreto de Download */}
+      {/* Botão Download: CANTO INFERIOR DIREITO */}
+      <div className="absolute bottom-3 right-3 z-50 print:hidden">
         <button
           onClick={handleExport}
           disabled={isDownloading}
           aria-label="Baixar imagem da escala"
           title="Baixar imagem da escala"
-          className="w-8 h-8 md:w-9 md:h-9 bg-black/60 hover:bg-black/80 active:scale-90 text-white rounded-full flex items-center justify-center shadow-lg backdrop-blur-sm transition-all disabled:opacity-50"
+          className="w-9 h-9 md:w-10 md:h-10 bg-black/60 hover:bg-black/80 active:scale-90 text-white rounded-full flex items-center justify-center shadow-lg backdrop-blur-sm transition-all disabled:opacity-50"
         >
-          <Download size={16} />
+          <Download size={18} />
         </button>
       </div>
 
