@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Download, Sparkles, Cloud, CloudOff, RotateCw, Palette, Check, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Plus, Cloud, CloudOff, RotateCw, Palette, Check, X } from 'lucide-react';
 import CalendarGrid from './components/CalendarGrid';
 import EventEditor from './components/EventEditor';
 import type { AppData, ChurchEvent } from './types';
@@ -67,7 +67,7 @@ const App: React.FC = () => {
     y: 0
   });
 
-  // Cálculo de auto-fit perfeito da folha para caber na tela sem cortes
+  // Cálculo de auto-fit MÁXIMO da folha para preencher 100% da tela sem cortes
   const updateFitScale = useCallback(() => {
     if (!containerRef.current) return;
     const { clientWidth, clientHeight } = containerRef.current;
@@ -75,16 +75,17 @@ const App: React.FC = () => {
 
     setIsPortrait(clientHeight > clientWidth);
 
-    // Margem de respiro confortável
-    const availableW = clientWidth - 24;
-    const availableH = clientHeight - 20;
+    // Como não há mais barra superior, aproveita quase toda a largura e altura da tela
+    // Deixando uma margem mínima elegante de respiro
+    const availableW = clientWidth - 12;
+    const availableH = clientHeight - 12;
 
     const scaleW = availableW / SHEET_WIDTH;
     const scaleH = availableH / SHEET_HEIGHT;
 
-    // Escala ideal para preencher sem cortar nem passar da tela
+    // Escala ideal para máxima proporção na tela
     const fit = Math.min(scaleW, scaleH);
-    setBaseScale(Math.max(0.25, Math.min(fit, 1.2)));
+    setBaseScale(Math.max(0.2, fit));
     setPanOffset({ x: 0, y: 0 });
     setZoomMultiplier(1);
   }, []);
@@ -202,6 +203,14 @@ const App: React.FC = () => {
     }
   };
 
+  const goToPreviousMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+  };
+
+  const goToNextMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
+  };
+
   // Manipuladores de mouse para Desktop
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -226,7 +235,7 @@ const App: React.FC = () => {
     setIsDragging(false);
   };
 
-  // Manipuladores Touch para Celulares e Tablets (Arraste e Pinch-to-zoom suave)
+  // Manipuladores Touch para Celulares e Tablets
   const handleTouchStart = (e: React.TouchEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest('button, input, select, textarea, [role="button"]')) return;
@@ -235,7 +244,6 @@ const App: React.FC = () => {
       isMouseDownRef.current = true;
       dragStart.current = { x: e.touches[0].clientX - panOffset.x, y: e.touches[0].clientY - panOffset.y };
     } else if (e.touches.length === 2) {
-      // Início do pinch-to-zoom
       const dist = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY
@@ -271,7 +279,7 @@ const App: React.FC = () => {
   const effectiveScale = baseScale * zoomMultiplier;
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden bg-[#242424] select-none touch-none">
+    <div className="flex flex-col h-full w-full overflow-hidden bg-[#242424] select-none touch-none relative">
       {/* Editor Modal de Culto */}
       <EventEditor
         isOpen={editorState.isOpen}
@@ -294,90 +302,87 @@ const App: React.FC = () => {
         onDelete={id => setEvents(prev => prev.filter(e => e.id !== id))}
       />
 
-      {/* Cabeçalho Compacto e Adaptável */}
-      <header className="h-12 md:h-14 bg-white border-b border-gray-200 flex items-center justify-between px-2 md:px-4 shrink-0 z-50 shadow-sm print:hidden">
-        {/* Lado Esquerdo: Identificação e Navegação de Mês */}
-        <div className="flex items-center gap-1.5 md:gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className="material-icons-round text-rose-600 text-xl md:text-2xl">church</span>
-            <h1 className="font-bold text-gray-800 text-xs md:text-sm hidden sm:block tracking-tight">CultoGen</h1>
-          </div>
-
-          <div className="flex items-center bg-gray-100 rounded-lg p-0.5 border border-gray-200">
-            <button
-              aria-label="Mês anterior"
-              onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}
-              className="p-1 hover:bg-white rounded transition-colors text-gray-700 active:scale-90"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="px-2 md:px-3 min-w-[105px] md:min-w-[130px] text-center font-bold text-[11px] md:text-xs uppercase text-gray-800 select-none truncate">
-              {currentDate.toLocaleString('pt-BR', { month: 'short', year: 'numeric' })}
-            </span>
-            <button
-              aria-label="Próximo mês"
-              onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}
-              className="p-1 hover:bg-white rounded transition-colors text-gray-700 active:scale-90"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
+      {/* BOTÕES FLUTUANTES DISCRETOS NO CANTO SUPERIOR DIREITO */}
+      <div className="absolute top-3 right-3 z-50 flex items-center gap-2 print:hidden">
+        {/* Indicador sutil de sincronização */}
+        <div
+          className="p-1.5 rounded-full bg-black/40 backdrop-blur-md text-white/70"
+          title={isOnline ? (isSyncing ? 'Sincronizando...' : 'Salvo na nuvem') : 'Offline (salvo no aparelho)'}
+        >
+          {isOnline ? (
+            <Cloud size={13} className={isSyncing ? 'text-amber-400 animate-pulse' : 'text-emerald-400'} />
+          ) : (
+            <CloudOff size={13} className="text-gray-400" />
+          )}
         </div>
 
-        {/* Lado Direito: Status Nuvem, Botão Gerar Escala e Download Discreto */}
-        <div className="flex items-center gap-1.5 md:gap-2">
-          {/* Indicador de Conexão */}
-          <div className="flex items-center gap-1 text-[10px] md:text-[11px] font-medium text-gray-500 mr-0.5" title={isOnline ? (isSyncing ? 'Sincronizando...' : 'Salvo na nuvem') : 'Offline'}>
-            {isOnline ? (
-              <Cloud size={14} className={isSyncing ? 'text-amber-500 animate-pulse' : 'text-emerald-600'} />
-            ) : (
-              <CloudOff size={14} className="text-gray-400" />
-            )}
-          </div>
+        {/* Botão Discreto "+": Gerar Escala do Próximo Mês */}
+        <button
+          onClick={handleGenerateNextMonth}
+          aria-label="Gerar escala do próximo mês"
+          title="Gerar escala do próximo mês"
+          className="w-8 h-8 md:w-9 md:h-9 bg-rose-600/90 hover:bg-rose-600 active:scale-90 text-white rounded-full flex items-center justify-center shadow-lg backdrop-blur-sm transition-all"
+        >
+          <Plus size={18} strokeWidth={2.5} />
+        </button>
 
-          {/* BOTÃO PRINCIPAL: GERAR ESCALA */}
-          <button
-            onClick={handleGenerateNextMonth}
-            className="px-2.5 md:px-4 py-1.5 md:py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-lg flex items-center gap-1.5 text-[11px] md:text-xs font-bold uppercase transition-all shadow-sm"
-          >
-            <Sparkles size={13} />
-            <span className="inline">Gerar Escala</span>
-          </button>
+        {/* Botão Discreto de Download */}
+        <button
+          onClick={handleExport}
+          disabled={isDownloading}
+          aria-label="Baixar imagem da escala"
+          title="Baixar imagem da escala"
+          className="w-8 h-8 md:w-9 md:h-9 bg-black/60 hover:bg-black/80 active:scale-90 text-white rounded-full flex items-center justify-center shadow-lg backdrop-blur-sm transition-all disabled:opacity-50"
+        >
+          <Download size={16} />
+        </button>
+      </div>
 
-          {/* Botão pequeno de download */}
-          <button
-            onClick={handleExport}
-            disabled={isDownloading}
-            aria-label="Baixar imagem"
-            title="Baixar imagem da escala"
-            className="p-1.5 md:p-2 text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center active:scale-90"
-          >
-            <Download size={15} />
-          </button>
+      {/* FAIXA LATERAL ESQUERDA: SETA PARA MÊS ANTERIOR (Aperte em qualquer parte para voltar o mês) */}
+      <button
+        onClick={goToPreviousMonth}
+        aria-label="Mês anterior"
+        title="Mês anterior"
+        className="absolute left-0 top-0 bottom-0 w-8 md:w-12 z-40 flex items-center justify-start pl-1 md:pl-2 bg-gradient-to-r from-black/25 hover:from-black/50 to-transparent transition-all group text-white/50 hover:text-white print:hidden focus:outline-none"
+      >
+        <div className="p-1 rounded-full bg-black/30 group-hover:bg-black/60 group-active:scale-90 transition-all backdrop-blur-sm">
+          <ChevronLeft size={20} className="md:w-6 md:h-6" />
         </div>
-      </header>
+      </button>
 
-      {/* Aviso amigável em caso de tela em modo retrato no celular */}
+      {/* FAIXA LATERAL DIREITA: SETA PARA PRÓXIMO MÊS (Aperte em qualquer parte para avançar o mês) */}
+      <button
+        onClick={goToNextMonth}
+        aria-label="Próximo mês"
+        title="Próximo mês"
+        className="absolute right-0 top-0 bottom-0 w-8 md:w-12 z-40 flex items-center justify-end pr-1 md:pr-2 bg-gradient-to-l from-black/25 hover:from-black/50 to-transparent transition-all group text-white/50 hover:text-white print:hidden focus:outline-none"
+      >
+        <div className="p-1 rounded-full bg-black/30 group-hover:bg-black/60 group-active:scale-90 transition-all backdrop-blur-sm">
+          <ChevronRight size={20} className="md:w-6 md:h-6" />
+        </div>
+      </button>
+
+      {/* Aviso amigável caso a tela esteja em modo retrato no celular */}
       {isPortrait && (
-        <div className="bg-amber-500 text-white text-[11px] font-semibold px-2 py-1 flex items-center justify-center gap-1.5 z-40 shrink-0 shadow-sm animate-pulse">
-          <RotateCw size={13} />
-          <span>Gire o celular na horizontal para a melhor visualização da folha</span>
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-amber-500/95 backdrop-blur-sm text-white text-[11px] font-semibold px-3 py-1 rounded-full flex items-center gap-1.5 z-40 shadow-lg animate-pulse print:hidden">
+          <RotateCw size={12} />
+          <span>Gire o celular na horizontal</span>
         </div>
       )}
 
-      {/* Aviso temporário */}
+      {/* Aviso temporário flutuante no topo central */}
       {notice && (
-        <div role="status" className="px-3 py-1 bg-emerald-600 text-white text-xs flex justify-between items-center z-40 shrink-0">
+        <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 bg-emerald-700/90 backdrop-blur-md text-white text-xs px-4 py-1.5 rounded-full flex items-center gap-2 z-50 shadow-xl border border-emerald-500/30 print:hidden animate-in fade-in slide-in-from-top-2">
           <span>{notice}</span>
-          <button onClick={() => setNotice('')} aria-label="Fechar aviso" className="font-bold text-sm ml-2">×</button>
+          <button onClick={() => setNotice('')} aria-label="Fechar aviso" className="font-bold text-sm ml-1 text-white/80 hover:text-white">×</button>
         </div>
       )}
 
-      {/* Área Central: Visualização Responsiva da Folha */}
+      {/* ÁREA CENTRAL TELA CHEIA: MÁXIMA PROPORÇÃO DA FOLHA */}
       <main
         ref={containerRef}
         aria-label="Escala mensal"
-        className={`flex-1 relative overflow-hidden flex items-center justify-center ${
+        className={`flex-1 w-full h-full relative overflow-hidden flex items-center justify-center ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         onMouseDown={handleMouseDown}
@@ -409,7 +414,7 @@ const App: React.FC = () => {
               padding: '30px'
             }}
           >
-            {/* Cabeçalho da Folha */}
+            {/* Cabeçalho da Folha (com Título, Subtítulo e o Mês e Ano) */}
             <div className="flex justify-between items-baseline mb-2">
               <div>
                 <h1 className="font-serif font-black tracking-tight text-[#111827] leading-none" style={{ fontSize: `${uiConfig.fontSizeTitle}px` }}>
