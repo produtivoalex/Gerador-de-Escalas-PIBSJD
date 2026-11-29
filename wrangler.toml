@@ -1,0 +1,7 @@
+name = "gerador-de-escalas-pibsjd"
+compatibility_date = "2024-09-23"
+pages_build_output_dir = "dist"
+
+[[kv_namespaces]]
+binding = "ESCALAS_KV"
+id = "dfa3832e89a94c8b89abed0df06fbe28"
