@@ -117,7 +117,23 @@ export function buildGroqRequest(input: AIRequest, model = 'openai/gpt-oss-120b'
     Pessoas disponíveis: ${JSON.stringify(availablePeople)}
     Design atual: ${JSON.stringify(currentConfig)}
 
-    Responda em Português e retorne APENAS o JSON conforme o schema.
+    FORMATO DE RESPOSTA OBRIGATÓRIO:
+    Responda em Português e retorne APENAS um objeto JSON válido (sem tags markdown ou textos fora do JSON) com a seguinte estrutura:
+    {
+      "message": "Uma resposta amigável e clara em português explicando a escala ou alterações feitas.",
+      "suggestedMonth": "${currentMonthStr}",
+      "updatedEvents": [
+        {
+          "id": "ai-AAAA-MM-DD-tipo",
+          "date": "AAAA-MM-DD",
+          "type": "Culto de Adoração | Culto Central | Culto Domiciliar / Pequenos Grupos | Outro",
+          "leader": "Nome do dirigente ou vazio",
+          "preacher": "Nome do pregador ou vazio",
+          "notes": "Observações (opcional)",
+          "customTitle": "Título customizado se houver (opcional)"
+        }
+      ]
+    }
   `;
 
 

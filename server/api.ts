@@ -8,21 +8,66 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 
 function normalizeGroqResponse(raw: string, month: string) {
-  const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()) as any;
-  if (!Array.isArray(parsed)) return parsed;
-  return {
-    message: 'Escala gerada com sucesso.',
-    suggestedMonth: month,
-    updatedEvents: parsed.map((event: any, index: number) => ({
-      id: event.id || `ai-${event.date || event.data || month}-${index}`,
-      date: event.date || event.data,
-      type: event.type || event.tipo,
-      leader: event.leader ?? event.dirigente ?? '',
-      preacher: event.preacher ?? event.pregador ?? '',
-      notes: event.notes,
-      customTitle: event.customTitle || event.titulo || undefined
-    }))
-  };
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  let parsed = JSON.parse(cleaned) as any;
+
+  if (Array.isArray(parsed)) {
+    parsed = { updatedEvents: parsed };
+  }
+
+  if (parsed && typeof parsed === 'object') {
+    // Normaliza message
+    if (!parsed.message || typeof parsed.message !== 'string') {
+      parsed.message = parsed.mensagem || 'Escala gerada com sucesso.';
+    }
+
+    // Normaliza suggestedMonth
+    if (!parsed.suggestedMonth || typeof parsed.suggestedMonth !== 'string') {
+      parsed.suggestedMonth = month;
+    }
+
+    // Normaliza updatedEvents
+    const rawEvents = parsed.updatedEvents || parsed.events || parsed.eventos;
+    if (Array.isArray(rawEvents)) {
+      const seenIds = new Set<string>();
+      parsed.updatedEvents = rawEvents.map((event: any, index: number) => {
+        const date = event.date || event.data || '';
+        const rawType = event.type || event.tipo || 'Culto de Adoração';
+        // Mapear tipos comuns para os tipos canônicos de ServiceType
+        let type = rawType;
+        if (/adoração|adoracao|domingo/i.test(rawType)) type = 'Culto de Adoração';
+        else if (/central|quarta/i.test(rawType)) type = 'Culto Central';
+        else if (/domiciliar|pequeno|grupo|pgm|sexta/i.test(rawType)) type = 'Culto Domiciliar / Pequenos Grupos';
+        else if (rawType !== 'Outro') type = 'Culto de Adoração';
+
+        let id = String(event.id || `ai-${date || month}-${index + 1}`);
+        if (seenIds.has(id)) {
+          id = `${id}-${index + 1}`;
+        }
+        seenIds.add(id);
+
+        return {
+          id,
+          date,
+          type,
+          leader: String(event.leader ?? event.dirigente ?? ''),
+          preacher: String(event.preacher ?? event.pregador ?? ''),
+          notes: event.notes ?? event.observacoes ?? event.obs ?? undefined,
+          customTitle: event.customTitle ?? event.titulo ?? event.custom_title ?? undefined
+        };
+      });
+      delete parsed.events;
+      delete parsed.eventos;
+    }
+
+    // Limpa propriedades desnecessárias retornadas pelo LLM que não constam no schema
+    delete parsed.title;
+    delete parsed.subtitle;
+    delete parsed.verse;
+    delete parsed.footer;
+  }
+
+  return parsed;
 }
 
 export async function handleAIRequest(request: Request, env: ServerEnv, fetcher: typeof fetch = fetch) {
